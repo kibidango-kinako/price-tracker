@@ -49,7 +49,7 @@ const MarketUI = (() => {
         <div class="mk-heat" id="mkHeat"></div>
         <div class="mk-legend" aria-hidden="true"><span><i style="background:${Market.heatColor(-10)}"></i>下落</span><span><i style="background:${Market.heatColor(0)}"></i>横ばい</span><span><i style="background:${Market.heatColor(10)}"></i>上昇</span><span><i class="mk-pending"></i>集計中</span></div>
       </section>`);
-    document.querySelector('.purchase-data-disclosure').insertAdjacentHTML('beforeend', `<p class="purchase-data-info">期間の変動は、直近の成約の中央値と、その期間だけ前の成約の中央値を比べます（1日は24時間どうし、7日・30日・90日は7日間どうし）。どちらかの成約が2件未満、または収集開始より前にかかる場合は「集計中」とし、0％とは扱いません。基準はデータ内の最新成約時刻です。成約額は取得できた成約価格の合計で、取引の多い商品は1日あたりの取得数に上限があるため実際より小さくなります。</p><p class="purchase-data-info">市場判定は、7日変動を出せた商品（7日5件以上）の変動の中央値と、3％を超えて上げた・下げた商品の割合で決めます。中央値が−3％以下、または下げた商品が50％以上で「仕入停止」、中央値が−1％以下、または下げた割合が上げた割合より10ポイント以上多いと「注意」、それ以外は「通常」です。2026年7〜11月のポケモンPSA10成約では、仕入停止に当たる日は条件に関係なく約3割の商品が2週間以内に10％以上下げました。判定は遅れて出ます（下落の初動と底打ちは拾えません）。</p><p class="purchase-data-info">探す優先度は、同じ成約データで下落が多かった状態を外したものです。①7日${Market.RULE.hotCount}件以上またはランキング${Market.RULE.hotRank}位以内（過熱）、②7日変動が${Market.RULE.fall}％以下または+${Market.RULE.surge}％以上、③直近3日の中央値が7日中央値より${-Market.RULE.gap}％以上安い、④成約件数が前週の半分以下、のどれにも当たらない商品が候補で、成約件数が前週の${Market.RULE.volUp}倍以上なら「優先して探す」です。1つ当たると「様子見」、2つ以上で「見送り」。仕入停止の日は候補を出しません。相場の向きの強さ・価格の安定・レアリティ・価格帯は、市場全体の動きを引くと差が出なかったため使っていません。根拠は4か月・下落と反発が1回ずつのデータで、しきい値はポケモンの成約から決めています。スニダン内の成約だけを見ており、他の販路で上限以下で買える確率は測っていません。</p><p class="purchase-data-info">売値の前提は7日中央値と直近3日中央値（3件以上）の低い方です。仕入上限はその損益分岐点で、上限ちょうどで仕入れると過去データでは通常時でも3〜5割が赤字でした。狙い値は上限の${Market.SAFETY.blue * 100}％下（注意の日は${Market.SAFETY.yellow * 100}％下）です。</p>`);
+    document.querySelector('.purchase-data-disclosure').insertAdjacentHTML('beforeend', `<p class="purchase-data-info">期間の変動は、直近の成約の中央値と、その期間だけ前の成約の中央値を比べます（1日は24時間どうし、7日・30日・90日は7日間どうし）。どちらかの成約が2件未満、または収集開始（商品ごとに違います）より前にかかる場合は「集計中」とし、0％とは扱いません。基準はデータ内の最新成約時刻です。成約額は取得できた成約価格の合計で、取引の多い商品は1日あたりの取得数に上限があるため実際より小さくなります。</p><p class="purchase-data-info">市場判定は、7日変動を出せた商品（7日5件以上）の変動の中央値と、3％を超えて上げた・下げた商品の割合で決めます。中央値が−3％以下、または下げた商品が50％以上で「仕入停止」、中央値が−1％以下、または下げた割合が上げた割合より10ポイント以上多いと「注意」、それ以外は「通常」です。2026年7〜11月のポケモンPSA10成約では、仕入停止に当たる日は条件に関係なく約3割の商品が2週間以内に10％以上下げました。判定は遅れて出ます（下落の初動と底打ちは拾えません）。</p><p class="purchase-data-info">探す優先度は、同じ成約データで下落が多かった状態を外したものです。①7日${Market.RULE.hotCount}件以上またはランキング${Market.RULE.hotRank}位以内（過熱）、②7日変動が${Market.RULE.fall}％以下または+${Market.RULE.surge}％以上、③直近3日の中央値が7日中央値より${-Market.RULE.gap}％以上安い、④成約件数が前週の半分以下、のどれにも当たらない商品が候補で、成約件数が前週の${Market.RULE.volUp}倍以上なら「優先して探す」です。1つ当たると「様子見」、2つ以上で「見送り」。仕入停止の日は候補を出しません。相場の向きの強さ・価格の安定・レアリティ・価格帯は、市場全体の動きを引くと差が出なかったため使っていません。根拠は4か月・下落と反発が1回ずつのデータで、しきい値はポケモンの成約から決めています。スニダン内の成約だけを見ており、他の販路で上限以下で買える確率は測っていません。</p><p class="purchase-data-info">売値の前提は7日中央値と直近3日中央値（3件以上）の低い方です。仕入上限はその損益分岐点で、上限ちょうどで仕入れると過去データでは通常時でも3〜5割が赤字でした。狙い値は上限の${Market.SAFETY.blue * 100}％下（注意の日は${Market.SAFETY.yellow * 100}％下）です。</p>`);
     document.getElementById('mkPeriods').addEventListener('click', e => { const b = e.target.closest('button[data-key]'); if (b) setPeriod(b.dataset.key); });
     document.getElementById('mkPickTabs').addEventListener('click', e => { const b = e.target.closest('button[data-key]'); if (!b) return; pickTab = b.dataset.key; press('mkPickTabs', pickTab); renderPicks(); });
     document.getElementById('mkHeatCount').addEventListener('change', e => { heatCount = Number(e.target.value); renderHeat(); });
@@ -83,13 +83,19 @@ const MarketUI = (() => {
       trades.get(key).push({t, p:price});
       if (t < dataStart) dataStart = t;
     });
-    stats = new Map([...trades].map(([id, list]) => [id, Market.metrics(list, asOf, dataStart)]));
+    // 収集リストの台帳を読む。表や列が無い従来のデータでは何もしない
+    const each = (sql, use) => { try { (db.exec(sql)[0]?.values || []).forEach(([id, value]) => use(String(id), value)); } catch {} };
+    // 途切れなく取れている期間の始まりは商品ごとに違う（初回に直近20件を取り込むので、取引の多い商品ほど新しい）。
+    // 入っていない従来のデータでは、全体で最も古い成約を始まりとみなす
+    const starts = new Map();
+    each('SELECT apparel_id, covered_from FROM card_master', (id, from) => { const t = Purchase.timestamp(from); if (Number.isFinite(t)) starts.set(id, t); });
+    stats = new Map([...trades].map(([id, list]) => [id, Market.metrics(list, asOf, starts.get(id) ?? dataStart)]));
     gate = Market.gate([...stats.values()]);
     // いまのランキング順位。card_master が無いデータは、最新収集日の順位を使う（過去の最高順位は使わない）
     ranks = new Map();
-    const put = sql => { try { (db.exec(sql)[0]?.values || []).forEach(([id, rank]) => { if (rank > 0) ranks.set(String(id), rank); }); } catch {} };
-    put('SELECT apparel_id, rank FROM card_master');
-    if (!ranks.size) put(`SELECT apparel_id, MIN(rank) FROM ${table} WHERE collected_date = (SELECT MAX(collected_date) FROM ${table}) GROUP BY apparel_id`);
+    const put = (id, rank) => { if (rank > 0) ranks.set(id, rank); };
+    each('SELECT apparel_id, rank FROM card_master', put);
+    if (!ranks.size) each(`SELECT apparel_id, MIN(rank) FROM ${table} WHERE collected_date = (SELECT MAX(collected_date) FROM ${table}) GROUP BY apparel_id`, put);
     loadedDB = db;
   }
 
@@ -149,14 +155,12 @@ const MarketUI = (() => {
   function renderTiles() {
     const rows = tableData.filter(r => r.market);
     const volume = rows.reduce((s, r) => s + (r.volume || 0), 0), count = rows.reduce((s, r) => s + r.periodCount, 0);
-    const comparable = rows.every(r => r.volumePrev !== null);
-    const prev = comparable ? rows.reduce((s, r) => s + r.volumePrev, 0) : null;
-    const volumeChange = prev > 0 ? (volume - prev) / prev * 100 : null;
+    const compared = Market.volumeChange(rows);
     const changes = rows.map(r => r.chg).filter(v => v !== null);
     const up = changes.filter(v => v >= .5).length, down = changes.filter(v => v <= -.5).length, flat = changes.length - up - down;
     const mid = Market.median(changes), share = n => changes.length ? n / changes.length * 100 : 0;
     document.getElementById('mkTiles').innerHTML = `
-      <div class="mk-tile"><span>${label()}成約額</span><strong>${yenShort(volume)}</strong><em>前の${label()}比 ${change(volumeChange)}</em></div>
+      <div class="mk-tile"><span>${label()}成約額</span><strong>${yenShort(volume)}</strong><em>前の${label()}比 ${change(compared.change)}${compared.change !== null && compared.count < rows.length ? `（${compared.count}商品）` : ''}</em></div>
       <div class="mk-tile"><span>${label()}成約件数</span><strong>${count.toLocaleString('ja-JP')}件</strong><em>取得できた成約のみ</em></div>
       <div class="mk-tile"><span>値上がり／値下がり</span><strong><b class="mk-chg up">${up}</b> ／ <b class="mk-chg down">${down}</b></strong>
         <div class="mk-breadth" role="img" aria-label="値上がり${up}、横ばい${flat}、値下がり${down}"><i class="up" style="width:${share(up)}%"></i><i class="flat" style="width:${share(flat)}%"></i><i class="down" style="width:${share(down)}%"></i></div>

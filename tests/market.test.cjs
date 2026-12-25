@@ -52,6 +52,20 @@ test('trade count is compared with the previous week, unless that week predates 
 // 前週 prev 円 → 今週 now 円、今週 perDay 件／日・前週 prevPerDay 件／日
 const card=(now,prev,perDay=3,prevPerDay=3)=>M.metrics([...fill(0,7,now,perDay),...fill(7,14,prev,prevPerDay)],asOf);
 const blue={level:'blue'}, tierOf=(m,o={})=>M.priority(m,{gate:blue,...o}).tier;
+test('trades per day divide by the days actually collected during the first week',()=>{
+ const week=fill(0,3,10000,4);
+ assert.equal(M.metrics(week,asOf,asOf-3*D).perDay7,4);
+ assert.equal(M.metrics(week,asOf,asOf-30*D).perDay7,12/7);
+ assert.equal(M.metrics(week,asOf).perDay7,12/7);
+ assert.equal(M.metrics(fill(0,1,10000,5),asOf,asOf-D/4).perDay7,5);   // 半日分しか無くても1日として数える
+});
+test('traded value is compared between the same cards, and withheld until they are half the market',()=>{
+ const rows=[{volume:600,volumePrev:500},{volume:400,volumePrev:300},{volume:900,volumePrev:null}];
+ assert.deepEqual(M.volumeChange(rows),{count:2,change:25});
+ assert.deepEqual(M.volumeChange([...rows,{volume:200,volumePrev:null}]),{count:2,change:null});
+ assert.deepEqual(M.volumeChange([{volume:null,volumePrev:400},{volume:300,volumePrev:200}]),{count:2,change:-50});
+ assert.deepEqual(M.volumeChange([]),{count:0,change:null});
+});
 test('market gate turns red on a broad decline and yellow on a weak market',()=>{
  const cards=(n,now)=>Array.from({length:n},()=>card(now,10000));
  assert.equal(M.gate(cards(30,10000)).level,'blue');

@@ -57,13 +57,23 @@
     // 前週の成約件数。収集開始より前にかかる場合は比べない
     const cntPrev7 = asOf - 14 * DAY >= dataStart ? pricesIn(trades, asOf - 14 * DAY, asOf - 7 * DAY).length : null;
     return {
-      periods, cnt7: week.length, activeDays7: activeDays, perDay7: week.length / 7,
+      periods, cnt7: week.length, activeDays7: activeDays,
+      // 収集を始めて7日に満たない商品は、集めた日数で割る
+      perDay7: week.length / clamp((asOf - dataStart) / DAY, 1, 7),
       med7: mid, med3, saleBase: mid === null ? null : med3 === null ? mid : Math.min(mid, med3),
       gap3: mid > 0 && med3 !== null ? (med3 - mid) / mid * 100 : null,
       cntPrev7, volRatio: cntPrev7 > 0 ? week.length / cntPrev7 : null,
       // 価格のばらつき: 直近7日の成約価格の10〜90％幅 ÷ 中央値
       spread7: prices.length >= 5 && mid > 0 ? (quantile(prices, .9) - quantile(prices, .1)) / mid : null
     };
+  }
+
+  /* 成約額の前期間比。前の期間のデータが揃っている商品だけを、同じ商品どうしで比べる。
+     それが全体の成約額の半分に満たないうちは、市場全体の比とは言えないので出さない（change は null）。 */
+  function volumeChange(rows) {
+    const sum = (list, key) => list.reduce((s, r) => s + (r[key] || 0), 0);
+    const known = rows.filter(r => r.volumePrev !== null), now = sum(known, 'volume'), prev = sum(known, 'volumePrev');
+    return {count: known.length, change: prev > 0 && now >= sum(rows, 'volume') / 2 ? (now - prev) / prev * 100 : null};
   }
 
   /* 市場ゲート。2026年7〜11月のスニダンPSA10成約（ポケモン）では、個別カードの形より市場全体の向きが
@@ -171,7 +181,7 @@
     return `rgb(${mix(base[0], to[0])},${mix(base[1], to[1])},${mix(base[2], to[2])})`;
   }
 
-  const api = {PERIODS, TIERS, GATE, RULE, SAFETY, DAY, median, quantile, metrics, gate, aim, priority, pricePosition, treemap, heatColor};
+  const api = {PERIODS, TIERS, GATE, RULE, SAFETY, DAY, median, quantile, metrics, volumeChange, gate, aim, priority, pricePosition, treemap, heatColor};
   if (typeof module !== 'undefined') module.exports = api;
   else root.Market = api;
 })(typeof window !== 'undefined' ? window : globalThis);
