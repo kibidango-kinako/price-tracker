@@ -3,8 +3,8 @@
    Reads the page's db / tableData; calculations live in market.js. */
 const MarketUI = (() => {
   const STORE = 'price-tracker.market.v1';
-  let period = '7', pickTab = 'priority', heatCount = 60;
-  let loadedDB = null, trades = new Map(), stats = new Map(), ranks = new Map(), gate = Market.gate([]), asOf = 0, dataStart = 0, dirty = true, heatWidth = -1;
+  let period = '7', heatCount = 60;
+  let loadedDB = null, trades = new Map(), stats = new Map(), surges = new Map(), picked = {profit:[], surge:[]}, ranks = new Map(), gate = Market.gate([]), asOf = 0, dataStart = 0, dirty = true, heatWidth = -1, goal = '';
   const yen = n => n == null || !Number.isFinite(n) ? '—' : '¥' + Math.round(n).toLocaleString('ja-JP');
   const yenShort = n => {
     if (n == null || !Number.isFinite(n)) return '—';
@@ -32,29 +32,28 @@ const MarketUI = (() => {
   function init() {
     try { const saved = JSON.parse(localStorage.getItem(STORE)); if (Market.PERIODS.some(p => p.key === saved?.period)) period = saved.period; } catch {}
     if (isMobile()) heatCount = 30;
-    document.getElementById('purchaseSummary').insertAdjacentHTML('afterend', `
-      <section class="mk-section" aria-labelledby="mkOverviewTitle">
-        <div class="mk-bar"><h3 id="mkOverviewTitle">市場の概況</h3><span class="mk-asof" id="mkAsOf"></span>${segmented('mkPeriods', '集計期間', Market.PERIODS.map(p => [p.key, p.label]), period)}</div>
-        <p class="mk-stale" id="mkStale" role="status" hidden></p>
-        <div class="mk-gate" id="mkGate" role="status"></div>
+    document.querySelector('.purchase-intro').insertAdjacentHTML('afterend', `
+      <p class="mk-stale" id="mkStale" role="status" hidden></p>
+      <div class="mk-gate" id="mkGate" role="status"></div>
+      <div id="fdPanels"></div>
+      ${FindUI.HELP}
+      <details class="fd-overview" id="mkOverview"><summary>市場の概況・ヒートマップ<span id="mkAsOf"></span></summary>
+      <section class="mk-section" aria-label="市場の概況">
+        <div class="mk-bar">${segmented('mkPeriods', '集計期間', Market.PERIODS.map(p => [p.key, p.label]), period)}</div>
         <div class="mk-tiles" id="mkTiles"></div>
-      </section>
-      <section class="mk-section" aria-labelledby="mkPicksTitle">
-        <div class="mk-bar"><h3 id="mkPicksTitle">いま探す候補</h3>${segmented('mkPickTabs', '候補の並べ方', [['priority', '探す優先度'], ['gainers', '値上がり'], ['losers', '値下がり'], ['volume', '成約額']], pickTab)}</div>
-        <p class="purchase-small mk-note" id="mkPickNote"></p>
-        <ol class="mk-picks" id="mkPicks"></ol>
       </section>
       <section class="mk-section" aria-labelledby="mkHeatTitle">
         <div class="mk-bar"><h3 id="mkHeatTitle">ヒートマップ</h3><span class="purchase-small" id="mkHeatNote"></span><label class="mk-count">表示数<select id="mkHeatCount">${[30, 60, 100].map(n => `<option value="${n}"${n === heatCount ? ' selected' : ''}>上位${n}</option>`).join('')}</select></label></div>
         <div class="mk-heat" id="mkHeat"></div>
         <div class="mk-legend" aria-hidden="true"><span><i style="background:${Market.heatColor(-10)}"></i>下落</span><span><i style="background:${Market.heatColor(0)}"></i>横ばい</span><span><i style="background:${Market.heatColor(10)}"></i>上昇</span><span><i class="mk-pending"></i>集計中</span></div>
-      </section>`);
+      </section></details>`);
     document.querySelector('.purchase-data-disclosure').insertAdjacentHTML('beforeend', `<p class="purchase-data-info">期間の変動は、直近の成約の中央値と、その期間だけ前の成約の中央値を比べます（1日は24時間どうし、7日・30日・90日は7日間どうし）。どちらかの成約が2件未満、または収集開始（商品ごとに違います）より前にかかる場合は「集計中」とし、0％とは扱いません。基準はデータ内の最新成約時刻です。成約額は取得できた成約価格の合計で、取引の多い商品は1日あたりの取得数に上限があるため実際より小さくなります。</p><p class="purchase-data-info">市場判定は、7日変動を出せた商品（7日5件以上）の変動の中央値と、3％を超えて上げた・下げた商品の割合で決めます。中央値が−3％以下、または下げた商品が50％以上で「仕入停止」、中央値が−1％以下、または下げた割合が上げた割合より10ポイント以上多いと「注意」、それ以外は「通常」です。2026年7〜11月のポケモンPSA10成約では、仕入停止に当たる日は条件に関係なく約3割の商品が2週間以内に10％以上下げました。判定は遅れて出ます（下落の初動と底打ちは拾えません）。</p><p class="purchase-data-info">探す優先度は、同じ成約データで下落が多かった状態を外したものです。①7日${Market.RULE.hotCount}件以上またはランキング${Market.RULE.hotRank}位以内（過熱）、②7日変動が${Market.RULE.fall}％以下または+${Market.RULE.surge}％以上、③直近3日の中央値が7日中央値より${-Market.RULE.gap}％以上安い、④成約件数が前週の半分以下、のどれにも当たらない商品が候補で、成約件数が前週の${Market.RULE.volUp}倍以上なら「優先して探す」です。1つ当たると「様子見」、2つ以上で「見送り」。仕入停止の日は候補を出しません。相場の向きの強さ・価格の安定・レアリティ・価格帯は、市場全体の動きを引くと差が出なかったため使っていません。根拠は4か月・下落と反発が1回ずつのデータで、しきい値はポケモンの成約から決めています。スニダン内の成約だけを見ており、他の販路で上限以下で買える確率は測っていません。</p><p class="purchase-data-info">売値の前提は7日中央値と直近3日中央値（3件以上）の低い方です。仕入上限はその損益分岐点で、上限ちょうどで仕入れると過去データでは通常時でも3〜5割が赤字でした。狙い値は上限の${Market.SAFETY.blue * 100}％下（注意の日は${Market.SAFETY.yellow * 100}％下）です。</p>`);
     document.getElementById('mkPeriods').addEventListener('click', e => { const b = e.target.closest('button[data-key]'); if (b) setPeriod(b.dataset.key); });
-    document.getElementById('mkPickTabs').addEventListener('click', e => { const b = e.target.closest('button[data-key]'); if (!b) return; pickTab = b.dataset.key; press('mkPickTabs', pickTab); renderPicks(); });
     document.getElementById('mkHeatCount').addEventListener('change', e => { heatCount = Number(e.target.value); renderHeat(); });
     document.getElementById('mainView').addEventListener('click', e => {
-      const b = e.target.closest('.mk-section [data-purchase-id]'); if (b) PurchaseUI.open(b.dataset.purchaseId);
+      const b = e.target.closest('.mk-section [data-purchase-id]'); if (b) { PurchaseUI.open(b.dataset.purchaseId); return; }
+      const f = e.target.closest('[data-find-id]'); if (f) { PurchaseUI.open(f.dataset.findId); return; }
+      const v = e.target.closest('.fd-more'); if (v) PurchaseUI.setView(v.dataset.findView, true);
     });
     // ヒートマップは箱の幅に合わせて描くので、箱の幅そのものを見張る。PCで利益計算パネルを開くと
     // ウィンドウ幅は変わらずに本文だけ狭くなり、描き直さないと右側が切れる。
@@ -90,6 +89,10 @@ const MarketUI = (() => {
     const starts = new Map();
     each('SELECT apparel_id, covered_from FROM card_master', (id, from) => { const t = Purchase.timestamp(from); if (Number.isFinite(t)) starts.set(id, t); });
     stats = new Map([...trades].map(([id, list]) => [id, Market.metrics(list, asOf, starts.get(id) ?? dataStart)]));
+    // 商品ごとの収集範囲が無い従来のデータだけ、全体の件数から収集の空白を探す
+    const all = []; if (!starts.size) trades.forEach(list => list.forEach(x => all.push(x.t)));
+    const gaps = starts.size ? new Set() : Find.gapDays(all, asOf);
+    surges = new Map([...trades].map(([id, list]) => [id, Find.surge(list, asOf, {start:starts.get(id) ?? dataStart, gaps})]));
     gate = Market.gate([...stats.values()]);
     // いまのランキング順位。card_master が無いデータは、最新収集日の順位を使う（過去の最高順位は使わない）
     ranks = new Map();
@@ -118,8 +121,19 @@ const MarketUI = (() => {
       r.chg = p?.change ?? null; r.chgYen = p?.changeYen ?? null;
       r.volume = p?.volume || null; r.volumePrev = p?.volumePrev ?? null; r.periodCount = p?.count ?? 0;
       const withinBudget = !settings.budget || (a.limit > 0 && a.limit + settings.buyFees <= settings.budget);
+      r.surge = surges.get(String(r.apparel_id)) || null;
+      r.chance = Find.chance(trades.get(String(r.apparel_id)) || [], asOf, Purchase.saleBase(r), settings, {rising:Find.isRising(r.surge)});
+      r.surgeChange = r.surge?.change ?? null; r.surgeRatio = r.surge?.ratio ?? null;
+      r.targetPrice = r.chance?.price ?? null;
       r.isCandidate = a.limit > 0 && withinBudget && (r.priority.tier === 'A' || r.priority.tier === 'B');
     });
+    const inBudget = r => !settings.budget || !r.chance || r.chance.price + settings.buyFees <= settings.budget;
+    const items = tableData.filter(inBudget).map(r => ({r, id:r.apparel_id, name:title(r), img:thumb(r), sale:Purchase.saleBase(r), surge:r.surge, chance:r.chance, gap3:r.market?.gap3 ?? null, warn:r.identityUncertain}));
+    picked = FindUI.pick(items);
+    // 一覧を同じ並びで出すための順位（大きいほど上）
+    tableData.forEach(r => { r.profitOrder = r.surgeOrder = null; });
+    picked.profit.forEach((x, i) => { x.r.profitOrder = -i; }); picked.surge.forEach((x, i) => { x.r.surgeOrder = -i; });
+    goal = `¥${settings.targetProfit.toLocaleString('ja-JP')}以上かつ${settings.targetRoi}%以上の利益`;
     dirty = true;
   }
 
@@ -131,16 +145,17 @@ const MarketUI = (() => {
 
   function render() {
     if (!dirty) return; dirty = false;
-    document.getElementById('mkAsOf').textContent = asOf ? `最新成約 ${stamp(asOf)} 時点・スニダン PSA10・1枚` : '';
+    document.getElementById('mkAsOf').textContent = !trades.size ? '成約データなし' : `最新成約 ${stamp(asOf)} 時点・スニダン PSA10・1枚`;
     const stale = document.getElementById('mkStale'), age = (Date.now() - asOf) / Market.DAY;
-    stale.hidden = !(asOf && age > 2);
+    stale.hidden = !(trades.size && age > 2);
     if (!stale.hidden) stale.textContent = `最新の成約データは ${stamp(asOf)} です（${Math.floor(age)}日前）。収集が止まっている可能性があります。`;
-    renderGate(); renderTiles(); renderPicks(); renderHeat();
+    renderGate(); renderTiles(); renderHeat();
+    document.getElementById('fdPanels').innerHTML = FindUI.render(picked, {goal, noData:!trades.size});
   }
 
   // 市場判定。色だけに頼らないよう、記号と言葉を必ず添える
   const GATE_VIEW = {
-    red:{mark:'■', text:'全面安です。条件に関係なく下げやすい局面のため、候補を出していません。'},
+    red:{mark:'■', text:'全面安です。条件に関係なく下げやすい局面なので、仕入れは控えめに。'},
     yellow:{mark:'▲', text:'弱含みです。候補は出しますが、狙い値を上限の10％下にしています。'},
     blue:{mark:'●', text:'全体は落ち着いています。狙い値は上限の5％下です。'}
   };
@@ -149,7 +164,9 @@ const MarketUI = (() => {
     box.className = 'mk-gate gate-' + (gate.level || 'none');
     box.innerHTML = view
       ? `<strong><span aria-hidden="true">${view.mark}</span> 市場判定：${gate.label}</strong><span>${view.text}</span><em>7日変動の中央値 ${pct(gate.median)}／3％超の上げ ${(gate.up * 100).toFixed(0)}％・下げ ${(gate.down * 100).toFixed(0)}％（${gate.count}商品）</em>`
-      : `<strong>市場判定：集計中</strong><span>7日変動を比べられる商品が${gate.count}件のため判定できません。狙い値は注意の日と同じ幅にしています。</span>`;
+      : `<strong>市場判定：集計中</strong><span>前の週と比べられる商品がまだ${gate.count}件で、判定には20件必要です。</span>`;
+    const kinds = [...surges.values()].filter(x => x.kind), up = kinds.filter(Find.isRising).length, down = kinds.filter(x => x.kind === 'fall').length;
+    if (kinds.length) box.insertAdjacentHTML('beforeend', `<em>直近3日：5%以上の値上がり <b class="mk-chg up">${up}</b>・値下がり <b class="mk-chg down">${down}</b>（比較できた${kinds.length}商品）</em>`);
   }
 
   function renderTiles() {
@@ -168,36 +185,6 @@ const MarketUI = (() => {
       <div class="mk-tile"><span>${label()}変動の中央値</span><strong>${change(mid)}</strong><em>変動を出せた ${changes.length} 商品</em></div>`;
   }
 
-  const pickers = {
-    priority: {rows: () => tableData.filter(r => r.isCandidate).sort((a, b) => b.priorityScore - a.priorityScore || (b.market.cnt7 - a.market.cnt7)),
-      note: n => gate.level === 'red' ? '市場が全面安のため、候補を出していません。過去のデータでは、この状態の日は条件を満たす商品も満たさない商品も同じように下げています。'
-        : n ? '下落の多かった状態（過熱・下落中・急騰直後・直近3日の値崩れ・成約半減）を外し、成約件数の伸びが大きい順に並べています。仕入上限は損益分岐点です。狙い値以下の出品を他の販路で探し、見つけた価格を「利益を計算」に入れて確かめます。'
-        : '条件を満たす候補がありません。仕入条件（予算・最低件数）を確認してください。'},
-    gainers: {rows: () => tableData.filter(r => r.priorityScore !== null && r.chg !== null && r.chg > 0).sort((a, b) => b.chg - a.chg),
-      note: () => `${label()}の値上がり率が大きい順です（成約件数と鮮度の条件を満たす商品のみ）。急な値上がりの直後は売値の前提が崩れやすい点に注意してください。`},
-    losers: {rows: () => tableData.filter(r => r.priorityScore !== null && r.chg !== null && r.chg < 0).sort((a, b) => a.chg - b.chg),
-      note: () => `${label()}の値下がり率が大きい順です。手持ちがある場合の売却判断や、仕入れを見送る確認に使います。`},
-    volume: {rows: () => tableData.filter(r => r.volume > 0).sort((a, b) => b.volume - a.volume),
-      note: () => `${label()}の成約額が大きい順です。お金が集まっている商品を確認できます。`}
-  };
-  function renderPicks() {
-    const rows = pickers[pickTab].rows().slice(0, 8);
-    document.getElementById('mkPickNote').textContent = pickers[pickTab].note(rows.length);
-    document.getElementById('mkPicks').innerHTML = rows.map((r, i) => {
-      const a = PurchaseUI.assessment(r), src = thumb(r), search = Purchase.marketSearches([r.card_name, String(r.collection_no || '').split(' ').pop(), 'PSA10'].filter(Boolean).join(' '))[0];
-      const head = pickTab === 'priority' ? `<span class="mk-pick-main">${ratio(r.market)}</span>` : pickTab === 'volume' ? `<span class="mk-pick-main">${yenShort(r.volume)}</span>` : `<span class="mk-pick-main">${change(r.chg)}</span>`;
-      return `<li class="mk-pick"><div class="mk-pick-head"><span class="mk-rank">${i + 1}</span>${head}${tierChip(r.priority)}</div>
-        <button type="button" class="mk-pick-body" data-purchase-id="${esc(r.apparel_id)}" aria-label="${esc(title(r))}の利益を計算">
-          ${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : '<span class="mk-noimg" aria-hidden="true">PSA10</span>'}
-          <span class="mk-pick-text"><span class="mk-pick-name">${esc(title(r))}</span>
-            <span class="mk-kv"><span>売値の前提</span><b>${yen(r.saleBase)}</b></span>
-            <span class="mk-kv"><span>仕入上限（損益分岐）</span><b class="mk-limit">${a.limit > 0 ? yen(a.limit) : '—'}</b></span>
-            <span class="mk-kv"><span>狙い値</span><b>${r.aim ? yen(r.aim) : '—'}</b></span>
-            <span class="mk-kv"><span>${label()}変動</span><b>${change(r.chg)}</b></span></span></button>
-        <p class="purchase-small">${esc(r.priority.reason)}</p>
-        ${search ? `<a class="card-market-link" href="${esc(search.url)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(title(r))}を${search.label}で探す（新しいタブ）">${search.label}で探す ↗</a>` : ''}</li>`;
-    }).join('');
-  }
   const ratio = m => m?.volRatio == null ? '前週比 —' : `前週比 ×${m.volRatio.toFixed(2)}`;
   function tierChip(p) {
     const flags = p.flags.map(f => `<span class="mk-flag">${f}</span>`).join('');
@@ -256,5 +243,5 @@ const MarketUI = (() => {
     return `<p class="purchase-note">${text}${pos.share === 0 ? 'スニダンのどの成約よりも安い価格です。真贋・状態・鑑定番号を必ず確認してください。' : ''}</p>`;
   }
 
-  return {init, prepare, enrich, render, priorityCell, changeCell, volumeCell, detail, position, label, yenShort, change, gate: () => gate};
+  return {count: key => picked[key].length, init, prepare, enrich, render, priorityCell, changeCell, volumeCell, detail, position, label, yenShort, change, gate: () => gate};
 })();

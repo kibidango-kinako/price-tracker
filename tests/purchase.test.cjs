@@ -106,3 +106,9 @@ test('saved settings still on an old default SNKRDUNK fee move to the new defaul
  assert.equal(P.migrate({venue:'snkr',fee:7}).fee,7); assert.equal(P.migrate({venue:'mercari',fee:10}).fee,10); assert.equal(P.migrate({venue:'custom',fee:9.5}).fee,9.5);
  assert.equal(P.migrate(null),null);
 });
+test('a cost that meets the profit goal is not called a pass when only the trend is unknown',()=>{
+  const now=Date.parse('2026-12-26T00:00:00+09:00'), row={med7:40000,mn7:30000,cnt7:20,last_tx:'2026-12-25 12:00'};
+  assert.equal(P.assess({...row,trendScore:0},{},15000,now).label,'利益は達成・相場は未確認');
+  assert.equal(P.assess({...row,trendScore:1},{},15000,now).label,'利益は達成・下落に注意');
+  assert.equal(P.assess({...row,trendScore:0},{},36500,now).label,'見送り');
+});

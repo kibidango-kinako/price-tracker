@@ -93,7 +93,9 @@
   .spinner{width:28px;height:28px;border:3px solid var(--border2);border-top-color:var(--accent);border-radius:50%;margin:0 auto 14px;animation:spin .8s linear infinite;}
   @keyframes spin{to{transform:rotate(360deg)}}
 </style>
-<link rel="stylesheet" href="assets/purchase.css">
+<link rel="stylesheet" href="assets/purchase.css?v=20261226">
+<link rel="stylesheet" href="assets/market.css?v=20261226">
+<link rel="stylesheet" href="assets/find.css?v=20261226">
 </head>
 <body>
 
@@ -181,8 +183,10 @@
   </div>
 </div>
 
-<script src="assets/purchase.js?v=20261117b"></script>
-<script src="assets/box-purchase.js?v=20261117b"></script>
+<script src="assets/purchase.js?v=20261226"></script>
+<script src="assets/find.js?v=20261226"></script>
+<script src="assets/find-ui.js?v=20261226"></script>
+<script src="assets/box-purchase.js?v=20261226"></script>
 <script>
 const DB_URL = './box_data.json';
 let DATA = null;
@@ -269,7 +273,7 @@ function buildIndexes() {
   if (!selectedId || !meta[selectedId]) selectedId = productList.length ? productList[0].apparel_id : null;
 }
 
-function render() { renderSelect(); renderChart(); renderTable(); }
+function render() { renderBoxFind(); renderSelect(); renderChart(); renderTable(); }
 
 function renderSelect(filterText) {
   const sel = document.getElementById('productSelect');

@@ -32,7 +32,7 @@ function renderBoxPurchase() {
     const fields=['boxFee','boxShipping','boxBuyFees'].map(id=>document.getElementById(id));
     if ([costEl,...fields].some(el=>!el.checkValidity())) { document.getElementById('boxPurchaseResult').textContent='入力値を確認してください。金額は0以上、仕入商品代金は1円以上で入力してください。'; return; }
     const settings={fee:Number(fields[0].value),shipping:Number(fields[1].value),buyFees:Number(fields[2].value)};
-    boxPurchaseFees = settings;
+    boxPurchaseFees = settings; renderBoxFind();
     if (costEl.value) boxPurchaseCosts.set(selectedId,Number(costEl.value)); else boxPurchaseCosts.delete(selectedId);
     const c=Purchase.calculate(sale,Number(costEl.value)||null,settings);
     const sufficient=prices.length>=10 && last!==null && now-last<=3*86400000;
@@ -56,16 +56,44 @@ function closeBoxPurchase() {
   const row=[...document.querySelectorAll('#tblBody tr')].find(el=>el.dataset.id===selectedId);
   row?.querySelector('button')?.focus({preventScroll:true});
 }
+// 「利益が出る」「高騰」の一覧。BOXは出品最安（収集時点）もあるので、いま届く値段かどうかまで出す
+const boxFindOpen = new Set();
+const BOX_GOAL = {targetProfit:0, targetRoi:Purchase.defaults.targetRoi};
+function renderBoxFind() {
+  const lists = new Map(), all = [];
+  DATA.transactions.forEach(x => {
+    const t = Purchase.timestamp(x.transaction_date || x.collected_date), p = Number(x.unit_price);
+    if (!Number.isFinite(t) || !(p > 0)) return;
+    const id = String(x.apparel_id); if (!lists.has(id)) lists.set(id, []);
+    lists.get(id).push({t, p}); all.push(t);
+  });
+  const asOf = all.reduce((a, b) => Math.max(a, b), 0), gaps = Find.gapDays(all, asOf);
+  const goal = {...boxPurchaseFees, ...BOX_GOAL};
+  const items = productList.filter(p => lists.has(String(p.apparel_id))).map(p => {
+    const list = lists.get(String(p.apparel_id)), within = d => Find.median(list.filter(x => x.t > asOf - d * Find.DAY).map(x => x.p));
+    const start = list.reduce((a, x) => Math.min(a, x.t), Infinity), surge = Find.surge(list, asOf, {start, gaps});
+    const med7 = within(7), sale = surge.now === null ? med7 : Math.min(med7, surge.now);
+    // パックの出品最安は数量の条件が分からないので使わない
+    const ask = p.product_type === 'BOX' ? (askByProduct[p.apparel_id] || {})[DATA.today] : null;
+    return {id:p.apparel_id, name:p.product_name.replace(/^ポケモンカードゲーム\s*/, ''), sale, surge, gap3:med7 && surge.now ? (surge.now / med7 - 1) * 100 : null, chance:Find.chance(list, asOf, sale, goal, {rising:Find.isRising(surge), ask})};
+  });
+  document.getElementById('boxFind').innerHTML = FindUI.render(FindUI.pick(items), {goal:`手数料と送料を引いて${BOX_GOAL.targetRoi}%以上の利益`, open:boxFindOpen});
+}
 function initBoxLayout() {
   const main=document.getElementById('mainView'), chart=main.querySelector('.panel');
   const disclosure=document.createElement('details'); disclosure.id='boxChartDisclosure'; disclosure.className='box-chart-disclosure';
   disclosure.innerHTML='<summary>価格推移・商品を選択</summary>'; main.append(disclosure); disclosure.append(chart);
   disclosure.addEventListener('toggle',()=>{if(disclosure.open&&DATA)renderChart();});
-  main.insertAdjacentHTML('afterbegin','<section class="purchase-intro"><div><span class="purchase-eyebrow">MARKET / BOX & PACK</span><h2>BOXの仕入も、数字で判断。</h2><p>商品を選び、1個あたりの利益をチェック。</p></div></section>');
+  main.insertAdjacentHTML('afterbegin','<section class="purchase-intro"><div><h2>利益が出るBOX・高騰中のBOX</h2><p>スニダンのBOX・パック、1個あたりの成約から。</p></div></section><div id="boxFind"></div>'+FindUI.HELP+'');
   document.getElementById('tblBody').closest('table').classList.add('box-market-table');
   const list=document.getElementById('tblBody').closest('.panel');
   list.querySelector('.tbl-outer').insertAdjacentHTML('beforebegin','<div class="mobile-sort-bar"><label for="boxSortSelect">並替:</label><select id="boxSortSelect" aria-label="BOX一覧の並び順"><option value="count">取引件数</option><option value="avg_price">平均単価</option><option value="chg">前回取引日比</option><option value="units">販売個数</option><option value="product_name">商品名</option><option value="product_type">種別</option><option value="min_price">最小単価</option><option value="max_price">最大単価</option><option value="lowest_price">出品最安</option></select><button class="mobile-sort-btn" id="boxSortDirection">↓ 降順</button></div>');
   document.getElementById('boxSortSelect').onchange=e=>{sortKey=e.target.value;renderTable();};
   document.getElementById('boxSortDirection').onclick=()=>{sortDir*=-1;renderTable();};
+  document.getElementById('boxFind').addEventListener('click',e=>{
+    const more=e.target.closest('[data-find-view]'), row=e.target.closest('[data-find-id]');
+    if(more){const k=more.dataset.findView;boxFindOpen.has(k)?boxFindOpen.delete(k):boxFindOpen.add(k);renderBoxFind();}
+    if(row){selectedId=row.dataset.findId;renderSelect();renderChart();highlightRow();openBoxPurchase();}
+  });
   const search=document.getElementById('tableSearch'); search.classList.add('search-input');search.setAttribute('aria-label','BOX・パックの商品名で検索');
 }

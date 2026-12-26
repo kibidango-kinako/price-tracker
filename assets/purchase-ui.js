@@ -2,7 +2,7 @@
 const PurchaseUI = (() => {
   let settings = {...Purchase.defaults};
   const costs = new Map();
-  let selected = null;
+  let selected = null, view = 'all';
   let sparkDB = null, sparkMap = new Map(), chartProduct = null;
   const money = n => n == null || !Number.isFinite(n) ? '—' : '¥' + Math.floor(n).toLocaleString('ja-JP');
   const signed = n => n == null ? '—' : (n < 0 ? '−' : '+') + money(Math.abs(Math.floor(n)));
@@ -22,8 +22,7 @@ const PurchaseUI = (() => {
     document.querySelector('.badge-live').textContent = '成約データ';
     const main = document.getElementById('mainView');
     main.insertAdjacentHTML('afterbegin', `
-      <section class="purchase-intro"><div><span class="purchase-eyebrow">MARKET / PSA10</span><h2>仕入のチャンスを探す。</h2><p>商品を選び、仕入価格から利益をチェック。</p></div><div class="intro-actions"><button class="purchase-secondary" id="openMarketChart">価格グラフ</button><button class="purchase-secondary" id="openSettings">仕入条件を設定 <span aria-hidden="true">↗</span></button></div></section>
-      <div class="purchase-summary" id="purchaseSummary"></div>
+      <section class="purchase-intro"><div><h2>利益が出るカード・高騰中のカード</h2><p id="purchaseSummary"></p></div><div class="intro-actions"><button class="purchase-secondary" id="openMarketChart">価格グラフ</button><button class="purchase-secondary" id="openSettings">仕入条件を設定 <span aria-hidden="true">↗</span></button></div></section>
       <dialog class="purchase-settings" id="purchaseSettings" aria-labelledby="settingsTitle"><div class="drawer-heading"><div><span class="purchase-eyebrow">PREFERENCES</span><h2 id="settingsTitle">仕入条件</h2></div><button class="purchase-secondary" id="closeSettings" aria-label="仕入条件を閉じる">閉じる</button></div>
         <form id="purchaseSettingsForm">
         <fieldset><legend>01 / 利益目標</legend><div class="purchase-grid">
@@ -86,19 +85,19 @@ const PurchaseUI = (() => {
       Object.keys(settings).forEach(k => { form.elements[k].value = settings[k]; });
       form.requestSubmit();
     });
-    const chip = document.getElementById('profitChip');
-    chip.textContent = '仕入候補'; chip.title = '探す優先度が「優先して探す」「候補」で、仕入上限（損益分岐点）が予算内の商品。市場判定が仕入停止の日は出ません。仕入価格を入力して条件達成になった商品は含みます';
+    document.querySelector('.filter-bar').insertAdjacentHTML('beforebegin', `<div class="fd-views" id="fdViews" role="group" aria-label="一覧の絞り込み">${VIEWS.map(([key, label, hint]) => `<button type="button" data-find-view="${key}" title="${hint}">${label}<span></span></button>`).join('')}</div>`);
+    document.getElementById('fdViews').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setView(b.dataset.findView); });
     document.getElementById('tableSearch').setAttribute('aria-label','カード名・型番・収録弾を検索');
     document.getElementById('tableSearch').placeholder = 'カード名・型番・収録弾で検索';
     document.getElementById('chartSearchInput').setAttribute('aria-label','チャートの商品検索');
     document.getElementById('setFilter').setAttribute('aria-label','キャラクターで絞り込み');
     document.getElementById('cardSelect').setAttribute('aria-label','チャートの商品');
     document.getElementById('mobileSortSelect').setAttribute('aria-label','一覧の並び順');
-    document.getElementById('mobileSortSelect').innerHTML = '<option value="priorityScore">探す優先度</option><option value="chg">期間の変動</option><option value="volume">期間の成約額</option><option value="recommendationScore">仕入おすすめ度</option><option value="roi7">利益率</option><option value="profitAmount">利益額</option><option value="purchaseLimit">仕入上限</option><option value="med7">7日中央値</option><option value="mn7">7日安値</option><option value="mx7">7日高値</option><option value="cnt7">7日取引件数</option><option value="trendOrder">相場トレンド</option><option value="dod">当日／前日平均比</option><option value="wow">週比</option><option value="lastTradeAt">最終取引日時</option><option value="rank">ランク</option><option value="card_name">カード名</option>';
+    document.getElementById('mobileSortSelect').innerHTML = '<option value="profitOrder">利益が出る順</option><option value="surgeOrder">高騰の順</option><option value="surgeChange">3日の値上がり率</option><option value="surgeRatio">成約ペースの伸び</option><option value="targetPrice">利益が出る仕入値</option><option value="priorityScore">探す優先度</option><option value="chg">期間の変動</option><option value="volume">期間の成約額</option><option value="recommendationScore">仕入おすすめ度</option><option value="roi7">利益率</option><option value="profitAmount">利益額</option><option value="purchaseLimit">損益分岐点</option><option value="med7">7日中央値</option><option value="mn7">7日安値</option><option value="mx7">7日高値</option><option value="cnt7">7日取引件数</option><option value="trendOrder">相場トレンド</option><option value="dod">当日／前日平均比</option><option value="wow">週比</option><option value="lastTradeAt">最終取引日時</option><option value="rank">ランク</option><option value="card_name">カード名</option>';
     const table = document.getElementById('tableBody').closest('table');
     table.classList.add('purchase-table');
     const heading = (key,label) => `<th data-sort-key="${key}" aria-sort="none"><button data-sort="${key}">${label} <span aria-hidden="true" class="sort-arrow">↕</span></button></th>`;
-    table.querySelector('thead').innerHTML = `<tr>${heading('card_name','商品 / 詳細')}${heading('med7','7日中央値')}${heading('chg','<span data-period-label></span>変動')}<th>30日価格推移</th>${heading('volume','<span data-period-label></span>成約額')}${heading('purchaseLimit','仕入上限')}${heading('priorityScore','探す優先度')}${heading('trendOrder','相場トレンド')}</tr>`;
+    table.querySelector('thead').innerHTML = `<tr>${heading('card_name','商品')}${heading('targetPrice','利益が出る仕入値')}${heading('surgeChange','3日の値動き')}${heading('saleBase','売れる値段')}<th>30日価格推移</th>${heading('priorityScore','注意点')}</tr>`;
     table.addEventListener('click', e => {
       const sort = e.target.closest('[data-sort]'); if(sort) { setSort(sort.dataset.sort); return; }
       const graph = e.target.closest('[data-graph-id]'); if(graph) { showChart(graph.dataset.graphId); return; }
@@ -107,8 +106,8 @@ const PurchaseUI = (() => {
     const bar = document.getElementById('mobileSortBar');
     bar.querySelector('label').textContent='並び替え';
     bar.querySelector('label').htmlFor='mobileSortSelect';
-    bar.insertAdjacentHTML('beforeend','<span class="sort-hint">トレンド降順＝強い上昇から／昇順＝強い下落から。判定保留は末尾</span>');
-    document.getElementById('emptyState').textContent = '該当商品がありません。検索・レアリティ・仕入候補の条件を変更してください。';
+    bar.insertAdjacentHTML('beforeend','<span class="sort-hint">データが足りない商品は末尾に並びます</span>');
+    document.getElementById('emptyState').textContent = '該当商品がありません。検索・レアリティ・絞り込みを変更してください。';
     MarketUI.init();
   }
   function valid(s) {
@@ -138,16 +137,26 @@ const PurchaseUI = (() => {
   // 探す優先度による候補、または入力した仕入価格で条件を満たした商品
   // 過去安値での参考試算（仕入価格が未入力）は候補に数えない。市場判定が仕入停止の日に候補が残らないようにするため
   function isCandidate(r) { const a = assessment(r); return r.isCandidate || (a.hasCost && a.eligible); }
+  const VIEWS = [['all', 'すべて', 'すべての商品'], ['profit', '利益が出る', '利益の出る仕入値以下の成約が最近あるか、最安があと10%以内の商品'], ['surge', '高騰', '直近3日の成約価格が5%以上上がった商品'], ['candidate', '下落サインなし', '探す優先度の4条件に当たらない商品と、入力した仕入価格で条件達成の商品']];
+  const VIEW_SORT = {all:'surgeOrder', profit:'profitOrder', surge:'surgeOrder', candidate:'priorityScore'};
+  const matches = (r, key) => key === 'all' || (key === 'profit' ? r.profitOrder !== null : key === 'surge' ? r.surgeOrder !== null : isCandidate(r));
+  const inView = r => matches(r, view);
+  function setView(key, scroll=false) {
+    view = key; sortCol = VIEW_SORT[key]; sortDir = -1;
+    renderTableBody();
+    if (scroll) document.querySelector('#fdViews').closest('.panel').scrollIntoView({block:'start'});
+  }
   function refresh() { enrich(); renderTableBody(); }
   function summary() {
-    const candidates = tableData.filter(isCandidate).length;
-    const insufficient = tableData.filter(r => assessment(r).label === 'データ不足').length;
-    document.getElementById('purchaseSummary').innerHTML = `<span>掲載商品 <strong>${tableData.length}</strong></span><span>仕入候補 <strong>${candidates}</strong></span><span>データ不足 <strong>${insufficient}</strong></span><span class="summary-target">目標 <strong>${money(settings.targetProfit)} / ${settings.targetRoi}％</strong></span>`;
+    document.querySelectorAll('#fdViews button').forEach(b => {
+      b.setAttribute('aria-pressed', String(b.dataset.findView === view));
+      b.querySelector('span').textContent = tableData.filter(r => matches(r, b.dataset.findView)).length;
+    });
     const tableName = typeof TABLE !== 'undefined' ? TABLE : 'ranking_transactions';
     const dates = q(`SELECT MAX(collected_date) collected, MAX(transaction_date) traded FROM ${tableName}`)[0];
     document.getElementById('purchaseDataInfo').textContent = `データ収集日：${dates?.collected || '不明'} ／ 最新成約：${dates?.traded || '不明'}（日本時間）。集計基準：${aggregationNow}（データ内の最新成約）。7日集計はこの時刻から遡ります。取得できた成約のみを集計し、市場全体の件数・売れるまでの日数は示しません。`;
     document.getElementById('purchaseDataSummary').textContent = `データ収集 ${dates?.collected || '不明'} · 集計条件を見る`;
-    document.getElementById('profitChip').setAttribute('aria-pressed', String(filterProfit));
+    document.getElementById('purchaseSummary').textContent = `スニダン PSA10・1枚の成約から。${dates?.traded ? '最新成約 ' + String(dates.traded).slice(5).replace('-', '/') : '成約データはまだありません'} ／ 利益目標 ${money(settings.targetProfit)}・${settings.targetRoi}%`;
     document.querySelectorAll('[data-period-label]').forEach(el => { el.textContent = MarketUI.label(); });
     MarketUI.render();
   }
@@ -159,14 +168,16 @@ const PurchaseUI = (() => {
   function rows(sorted, mobile) {
     return sorted.map(r => {
       const a = assessment(r);
-      const trend = a.trendOrder === null ? '判定保留' : TREND_LABEL_MAP[r.trend.cls] || 'データ不足';
       const last = r.last_tx || '不明';
       // 利益は実際の仕入価格を入れたときだけ出す。過去安値は「いま買える価格」ではないため一覧では使わない
       const entered = a.hasCost ? `<div class="mk-entered"><span style="color:${a.profit >= 0 ? 'var(--green)' : 'var(--red)'};font-weight:700">${signed(a.profit)} / ${pct(a.roi)}</span> ${badge(a)}<div class="purchase-small">入力した ${money(costs.get(String(r.apparel_id)))} で計算</div></div>` : '';
-      const value = `<div class="purchase-value">${a.limit === 0 ? '費用が売値を上回る' : '<span class="purchase-money">' + money(a.limit) + '</span>'}</div>${a.limit === 0 ? '' : `<div class="purchase-aim">${r.aim ? '狙い値 <span class="purchase-money">' + money(r.aim) + '</span>' : '全面安：狙い値なし'}</div>`}${entered || '<div class="purchase-small">上限は損益分岐点</div>'}`;
-      const price = `${money(r.med7)}<div class="purchase-small" style="white-space:nowrap">7日 ${r.cnt7}件<br>最終 ${esc(last.slice(5))}</div>`;
-      if (mobile) return `<tr class="card-row ${String(r.apparel_id) === selected ? 'selected-product' : ''}"><td class="purchase-cards"><div class="purchase-card-top">${product(r)}</div><div class="purchase-card-values"><div><span>仕入上限</span>${value}</div><div><span>探す優先度</span>${MarketUI.priorityCell(r)}</div></div><div class="purchase-card-foot"><span class="purchase-small">7日中央値 ${money(r.med7)} ／ ${r.cnt7}件<br>${MarketUI.label()}変動 ${MarketUI.change(r.chg)} ／ 成約額 ${MarketUI.yenShort(r.volume)}<br>相場：${trend} ／ 最終成約 ${esc(last)}</span><div class="mobile-spark">${sparkline(r)}<span>30日・日別平均</span></div></div></td></tr>`;
-      return `<tr class="${String(r.apparel_id) === selected ? 'selected-product' : ''}"><td>${product(r)}</td><td>${price}</td><td>${MarketUI.changeCell(r)}</td><td>${sparkline(r)}</td><td>${MarketUI.volumeCell(r)}</td><td>${value}</td><td>${MarketUI.priorityCell(r)}</td><td>${trend}</td></tr>`;
+      const c = r.chance, g = r.surge;
+      const value = `${c ? `<span class="fd-big">${money(c.price)}</span><div class="purchase-small">${FindUI.reach(c)}</div>` : `<span class="purchase-small">${r.saleBase > 0 ? '費用と利益目標が売値を上回る' : '直近7日の成約なし'}</span>`}${a.limit > 0 ? `<div class="purchase-small">損益分岐 ${money(a.limit)}</div>` : ''}${entered}`;
+      const move = g?.kind ? `<span class="fd-big mk-chg ${FindUI.tone(g.change)}">${FindUI.pct(g.change)}</span>${FindUI.tag(g)}<div class="purchase-small">${FindUI.ratio(g)}<br>${FindUI.basis(g)}</div>` : FindUI.tag(null);
+      const price = `<span class="fd-big">${money(r.saleBase)}</span><div class="purchase-small">7日 ${r.cnt7}件<br>最終 ${esc(last.slice(5))}</div>`;
+      const cls = String(r.apparel_id) === selected ? 'selected-product' : '';
+      if (mobile) return `<tr class="card-row ${cls}"><td class="purchase-cards"><div class="purchase-card-top">${product(r)}</div><div class="purchase-card-values fd-cell"><div><span>利益が出る仕入値</span>${value}</div><div><span>3日の値動き</span>${move}</div></div><div class="purchase-card-foot"><span class="purchase-small">売れる値段 ${money(r.saleBase)} ／ 7日${r.cnt7}件<br>最終成約 ${esc(last)}<br>${r.priority?.flags.length ? '注意：' + r.priority.flags.map(esc).join('・') : ''}</span><div class="mobile-spark">${sparkline(r)}<span>30日・日別平均</span></div></div></td></tr>`;
+      return `<tr class="${cls}"><td>${product(r)}</td><td class="fd-cell">${value}</td><td class="fd-cell">${move}</td><td class="fd-cell">${price}</td><td>${sparkline(r)}</td><td>${MarketUI.priorityCell(r)}</td></tr>`;
     }).join('');
   }
   function open(id, scroll=true) {
@@ -176,9 +187,12 @@ const PurchaseUI = (() => {
     const detail = document.getElementById('purchaseDetail');
     const wasOpen = detail.open;
     detail.innerHTML = `<div class="drawer-heading"><span class="purchase-eyebrow">PROFIT CALCULATOR</span><button class="purchase-secondary" id="closePurchase" aria-label="商品詳細を閉じる">閉じる</button></div><h2>${esc(title(r))}</h2><p class="purchase-small">${esc(r.set_name || '')} ／ PSA10 ／ 最終成約 ${esc(r.last_tx || '不明')}</p>
-      ${MarketUI.detail(r)}
-      <div class="purchase-grid"><label>実際の仕入商品代金（円）<input id="purchaseCost" type="number" min="1" max="100000000" step="1" placeholder="例：20000" value="${costs.get(selected) || ''}"></label><div class="purchase-small">売値の前提：${money(Purchase.saleBase(r))}（7日中央値 ${money(r.med7)} と直近3日中央値の低い方）<br>過去安値 ${money(r.mn7)} は現在買える価格ではありません。</div></div>
+      <div class="fd-strip"><div class="fd-cell"><span>利益が出る仕入値</span>${r.chance ? `<span class="fd-big">${money(r.chance.price)}以下</span><div class="purchase-small">${FindUI.reach(r.chance)}</div>` : '<span class="purchase-small">計算できません</span>'}</div><div class="fd-cell"><span>3日の値動き</span>${r.surge?.kind ? `<span class="fd-big mk-chg ${FindUI.tone(r.surge.change)}">${FindUI.pct(r.surge.change)}</span>${FindUI.tag(r.surge)}<div class="purchase-small">${FindUI.ratio(r.surge)}・${FindUI.basis(r.surge)}</div>` : FindUI.tag(null)}</div></div>
+      <label class="fd-cost">見つけた値段（円）<input id="purchaseCost" type="number" inputmode="numeric" min="1" max="100000000" step="1" placeholder="${r.chance ? r.chance.price : '例：20000'}" value="${costs.get(selected) || ''}"></label>
+      <p class="purchase-small">売値の前提 ${money(Purchase.saleBase(r))}（7日中央値 ${money(r.med7)} と直近3日中央値の低い方）</p>
       <p class="purchase-error" id="costError" role="status"></p><div id="purchaseResult" aria-live="polite"></div>
+      <div class="card-actions">${marketLinks(r)}</div>
+      ${MarketUI.detail(r)}
       <button class="purchase-secondary" id="purchaseChart">この商品のチャートを見る</button> <a class="purchase-view-link" href="${esc(safeURL(r.url))}" target="_blank" rel="noopener noreferrer">SNKRDUNKの商品ページ ↗</a>
       <details class="purchase-note"><summary>計算方法・判定の根拠</summary>売却手取＝売値の前提×（1−手数料率）−販売送料−その他販売費。利益＝売却手取−商品代金−仕入時費用。利益率＝利益÷（商品代金＋仕入時費用）。仕入上限は損益分岐点（売却手取−仕入時費用、円未満切り捨て）で、この商品代金で利益0円です。狙い値は上限の5％下（市場判定が注意の日は10％下、仕入停止の日は出しません）。条件達成には最低利益額・率、取引件数・鮮度・予算・中立以上のトレンドも必要です。信頼度は件数と鮮度の目安で、値動きやデータの正しさを保証しません。おすすめ度は1＝利益なし・予算超過、2＝利益あり・下落、3＝利益あり・目標未達、4＝目標達成・中立以上、5＝4に加えて入力価格あり・上昇・信頼度高。データ不足・トレンド不明は判定保留。未入力時は過去安値での参考評価で最大4です。税金は含みません。探す優先度は、過去の成約で下落が多かった状態（過熱・下落中・急騰直後・直近3日の値崩れ・成約半減）に当たらないかを見たもので、仕入価格を入れる前の「探す価値」の目安です。</details>`;
     document.getElementById('purchaseCost').addEventListener('input', e => {
@@ -193,7 +207,7 @@ const PurchaseUI = (() => {
     updateResult(r);
     renderTableBody();
     if (!wasOpen) { isMobile() ? detail.showModal() : detail.show(); document.body.classList.add('detail-open'); }
-    if (scroll) document.getElementById('closePurchase').focus({preventScroll:true});
+    if (scroll) { detail.scrollTop = 0; document.getElementById(isMobile() ? 'closePurchase' : 'purchaseCost').focus({preventScroll:true}); }
     window.scrollTo({top:pageScroll,behavior:'instant'});
     requestAnimationFrame(() => window.scrollTo({top:pageScroll,behavior:'instant'}));
   }
@@ -249,9 +263,9 @@ const PurchaseUI = (() => {
       const c = Purchase.calculate(sale, cost, settings);
       return `<tr><td>${drop ? drop + '％下落' : '売値の前提'}</td><td>${money(sale)}</td><td>${signed(c.profit)}</td><td>${pct(c.roi)}</td></tr>`;
     }).join('');
-    document.getElementById('purchaseResult').innerHTML = `${label}${invalid ? '' : recommendation(a)}<p class="purchase-note">${esc(a.reasons.join(' ／ ') || '設定した利益・件数・鮮度・予算・相場条件を満たしています。')}</p><div class="purchase-metrics"><div class="purchase-metric"><span class="purchase-small">仕入上限＝損益分岐点（商品代金）</span><strong class="purchase-value">${a.limit === 0 ? '費用が売値を上回る' : '<span class="purchase-money">' + money(a.limit) + '</span>'}</strong>${aimNote ? `<span class="purchase-small">${aimNote}</span>` : ''}</div><div class="purchase-metric"><span class="purchase-small">入力価格での利益額</span><strong class="${a.profit === null ? '' : a.profit >= 0 ? 'profit-positive' : 'profit-negative'}">${signed(a.profit)}</strong></div><div class="purchase-metric"><span class="purchase-small">入力価格での利益率</span><strong class="${a.roi === null ? '' : a.roi >= 0 ? 'profit-positive' : 'profit-negative'}">${pct(a.roi)}</strong></div></div>
+    document.getElementById('purchaseResult').innerHTML = `${a.profit === null || invalid ? '' : `<p class="fd-result"><strong class="${a.profit >= 0 ? 'up' : 'down'}">${a.profit >= 0 ? '利益' : '赤字'} ${signed(a.profit)}</strong><span>利益率 ${pct(a.roi)}</span></p>`}${label}${invalid ? '' : recommendation(a)}<p class="purchase-note">${esc(a.reasons.join(' ／ ') || '設定した利益・件数・鮮度・予算・相場条件を満たしています。')}</p><div class="purchase-metrics"><div class="purchase-metric"><span class="purchase-small">仕入上限＝損益分岐点（商品代金）</span><strong class="purchase-value">${a.limit === 0 ? '費用が売値を上回る' : '<span class="purchase-money">' + money(a.limit) + '</span>'}</strong>${aimNote ? `<span class="purchase-small">${aimNote}</span>` : ''}</div><div class="purchase-metric"><span class="purchase-small">入力価格での利益額</span><strong class="${a.profit === null ? '' : a.profit >= 0 ? 'profit-positive' : 'profit-negative'}">${signed(a.profit)}</strong></div><div class="purchase-metric"><span class="purchase-small">入力価格での利益率</span><strong class="${a.roi === null ? '' : a.roi >= 0 ? 'profit-positive' : 'profit-negative'}">${pct(a.roi)}</strong></div></div>
       <p class="purchase-small">売却手取 ${money(a.net)} ／ 仕入時費用 ${money(settings.buyFees)} ／ 最低利益 ${money(settings.targetProfit)}・${settings.targetRoi}％ ／ 取得 ${r.cnt7}件・信頼度 ${a.confidence}</p>
       <div style="overflow-x:auto"><table class="purchase-scenarios"><thead><tr><th>販売シナリオ</th><th>販売価格</th><th>利益額</th><th>利益率</th></tr></thead><tbody>${scenarios}</tbody></table></div><p class="purchase-note">売値の前提は販売価格の仮定です。未入力時は利益を表示しません。データ不足時の仕入上限は参考値です。入力した商品代金はページを再読み込みするまでのみ保持します。</p>${invalid ? '' : MarketUI.position(r, cost)}`;
   }
-  return {init, enrich, refresh, summary, assessment, isCandidate, rows, syncSort, open, sync: () => { if (selected) open(selected, false); }};
+  return {init, enrich, refresh, summary, assessment, isCandidate, inView, setView, rows, syncSort, open, sync: () => { if (selected) open(selected, false); }};
 })();

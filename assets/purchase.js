@@ -40,11 +40,12 @@
     const profitable = basis.profit !== null && basis.profit + 1e-7 >= s.targetProfit && basis.roi + 1e-7 >= s.targetRoi;
     const trendOK = row.trendScore >= 3;
     const eligible = !reasons.length && profitable && withinBudget && trendOK;
-    let label = reasons.length ? 'データ不足' : eligible ? (hasCost ? '条件達成' : '参考候補') : hasCost ? '見送り' : '価格待ち';
+    let label = reasons.length ? 'データ不足' : eligible ? (hasCost ? '条件達成' : '参考候補') : !hasCost ? '価格待ち'
+      : profitable && withinBudget ? (row.trendScore > 0 ? '利益は達成・下落に注意' : '利益は達成・相場は未確認') : '見送り';
     if (!reasons.length) {
       if (!withinBudget) reasons.push('予算超過');
       if (!profitable) reasons.push('目標利益に未達');
-      if (!trendOK) reasons.push('下落傾向・トレンド不明');
+      if (!trendOK) reasons.push(row.trendScore > 0 ? '相場は下落傾向' : '日数が足りず相場の向きは未確認');
       if (!hasCost) reasons.push('過去安値での試算。実際の仕入価格を入力してください');
     }
     const confidence = row.identityUncertain ? '低' : row.cnt7 >= 20 && age <= 1 ? '高' : row.cnt7 >= s.minTrades && age <= s.maxAge ? '中' : '低';
