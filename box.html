@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>BOX・パック 相場ダッシュボード</title>
+<title>BOX 相場ダッシュボード</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <style>
   :root {
@@ -66,7 +66,6 @@
 
   .type-badge{display:inline-block;font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;letter-spacing:.03em;white-space:nowrap;}
   .t-BOX{background:rgba(232,160,32,.15);color:var(--accent);border:1px solid rgba(232,160,32,.3);}
-  .t-パック{background:rgba(91,156,246,.15);color:var(--blue);border:1px solid rgba(91,156,246,.3);}
 
   .tbl-outer{overflow-x:auto;-webkit-overflow-scrolling:touch;max-height:62vh;border-radius:var(--radius);}
   table{width:100%;border-collapse:collapse;font-size:12px;min-width:860px;}
@@ -106,8 +105,7 @@
   </div>
   <nav class="market-nav" aria-label="マーケットの切替">
     <a href="./index.html">ポケモン</a>
-    <a href="./onepiece.html">ワンピース</a>
-    <a href="./box.html" aria-current="page">BOX・パック</a>
+    <a href="./box.html" aria-current="page">BOX</a>
   </nav>
   <div class="header-right">
     <div class="status-dot loading" id="dot"></div>
@@ -126,7 +124,7 @@
 
     <!-- 価格推移チャート -->
     <div class="panel">
-      <div class="section-title">価格推移（取引ごと・シュリンクあり・BOXは1BOX取引のみ / パックは1個あたり単価）</div>
+      <div class="section-title">価格推移（シュリンクあり・1BOX取引のみ）</div>
       <div class="chart-card-name" id="chartName">—</div>
       <div class="search-select-row">
         <div class="search-icon-wrap" style="flex:1">
@@ -140,7 +138,7 @@
         <button class="chip range-chip" data-d="30">30日</button>
         <button class="chip range-chip" data-d="all">全期間</button>
       </div>
-      <p class="purchase-note">成約は1BOX・1パックあたり単価です。出品価格は成約価格と異なり、パックは出品数量・単位が未確認のため非表示です。日次集計はデータ収集基準日（下記）を使用します。</p><div class="stats-row" id="statsRow"></div>
+      <p class="purchase-note">成約価格・出品最安値は1BOXあたりの金額です。日次集計はデータ収集基準日（下記）を使用します。</p><div class="stats-row" id="statsRow"></div>
       <div class="chart-wrap"><canvas id="priceChart"></canvas></div>
       <div class="chart-legend">
         <div class="legend-item"><span class="legend-swatch" style="background:var(--accent)"></span>取引単価</div>
@@ -152,9 +150,6 @@
     <div class="panel">
       <div class="section-title">収集基準日の相場一覧</div>
       <div class="filter-bar">
-        <button class="chip type-chip active" data-t="all">すべて</button>
-        <button class="chip type-chip" data-t="BOX">BOX</button>
-        <button class="chip type-chip" data-t="パック">パック</button>
         <div class="search-wrap">
           <input class="chart-search-input" type="text" id="tableSearch" placeholder="商品名で絞り込み...">
         </div>
@@ -197,7 +192,6 @@ let prevAvgByProduct = {}; // apparel_id -> 前日平均
 let productList = [];      // チャート/テーブル共通の商品メタ
 let selectedId = null;
 let rangeDays = 7;
-let typeFilter = 'all';
 let sortKey = 'count', sortDir = -1;
 let chart = null;
 
@@ -214,9 +208,12 @@ async function loadData(bust) {
     const res = await fetch(DB_URL + (bust ? '?t=' + Date.now() : ''));
     if (!res.ok) throw new Error('HTTP ' + res.status);
     DATA = await res.json();
+    DATA.transactions = DATA.transactions.filter(row => row.product_type === 'BOX');
+    DATA.today_products = (DATA.today_products || []).filter(row => row.product_type === 'BOX');
+    DATA.lowest_prices = (DATA.lowest_prices || []).filter(row => row.product_type === 'BOX');
     buildIndexes();
     render();
-    setStatus('ok', 'データ生成: ' + DATA.generated_at + ' / 収集基準日: ' + DATA.today + '（取引 ' + DATA.total_records.toLocaleString() + '件）');
+    setStatus('ok', 'データ生成: ' + DATA.generated_at + ' / 収集基準日: ' + DATA.today + '（取引 ' + DATA.transactions.length.toLocaleString() + '件）');
   } catch (e) {
     setStatus('error', '読み込み失敗: ' + e.message);
   }
@@ -332,14 +329,14 @@ function renderChart() {
     '<div class="stat-box"><div class="stat-box-label">収集基準日の平均単価</div><div class="stat-box-val">' + yen(tAvg) + '</div></div>' +
     '<div class="stat-box"><div class="stat-box-label">前回取引日比</div><div class="stat-box-val">' + chgHtml + '</div></div>' +
     '<div class="stat-box"><div class="stat-box-label">収集基準日の取引数</div><div class="stat-box-val">' + tCnt + '件</div></div>' +
-    '<div class="stat-box"><div class="stat-box-label">出品最安値</div><div class="stat-box-val">' + (p.product_type === 'パック' ? '単位未確認' : yen(asks[today])) + '</div>' +
+    '<div class="stat-box"><div class="stat-box-label">出品最安値</div><div class="stat-box-val">' + yen(asks[today]) + '</div>' +
       '<div class="stat-box-sub"><a class="card-link" style="font-size:10px;color:var(--blue)" href="' + p.url + '" target="_blank" rel="noopener">スニダンで見る ↗</a></div></div>';
 
   const ds = [
     {label: '取引単価', data: txs.map(x => x.price), borderColor: '#e8a020',
      backgroundColor: 'rgba(232,160,32,.1)', spanGaps: true, tension: .25,
      pointRadius: txs.length > 120 ? 0 : 2.5, fill: true},
-    {label: '出品最安値', data: labels.map(t => p.product_type === 'パック' ? null : (asks[t.slice(0, 10)] ?? null)), borderColor: '#5b9cf6',
+    {label: '出品最安値', data: labels.map(t => asks[t.slice(0, 10)] ?? null), borderColor: '#5b9cf6',
      backgroundColor: 'transparent', spanGaps: true, tension: .25, pointRadius: 0, borderDash: [5, 4]},
   ];
   if (chart) chart.destroy();
@@ -372,7 +369,6 @@ function tableRows() {
     const chg = (prev != null) ? (p.avg_price - prev) / prev * 100 : null;
     return {...p, chg};
   });
-  if (typeFilter !== 'all') rows = rows.filter(r => r.product_type === typeFilter);
   if (q) rows = rows.filter(r => r.product_name.toLowerCase().includes(q));
   rows.sort((a, b) => {
     let va = a[sortKey], vb = b[sortKey];
@@ -407,7 +403,7 @@ function renderTable() {
       '<td data-label="前回取引日比">' + chgHtml + '</td>' +
       '<td data-label="最小">' + yen(r.min_price) + '</td>' +
       '<td data-label="最大">' + yen(r.max_price) + '</td>' +
-      '<td data-label="出品最安">' + (r.product_type === 'パック' ? '単位未確認' : yen(r.lowest_price)) + '</td>' +
+      '<td data-label="出品最安">' + yen(r.lowest_price) + '</td>' +
       '</tr>';
   }).join('');
   tb.querySelectorAll('tr').forEach(tr => tr.addEventListener('click', e => {
@@ -439,12 +435,6 @@ document.querySelectorAll('.range-chip').forEach(b => b.addEventListener('click'
   b.classList.add('active');
   rangeDays = b.dataset.d === 'all' ? 'all' : parseInt(b.dataset.d);
   renderChart();
-}));
-document.querySelectorAll('.type-chip').forEach(b => b.addEventListener('click', () => {
-  document.querySelectorAll('.type-chip').forEach(x => x.classList.remove('active'));
-  b.classList.add('active');
-  typeFilter = b.dataset.t;
-  renderTable();
 }));
 document.querySelectorAll('th[data-k]').forEach(th => th.addEventListener('click', () => {
   const k = th.dataset.k;
