@@ -215,6 +215,7 @@ const PurchaseUI = (() => {
     const y = window.scrollY;
     if (document.getElementById('purchaseDetail').open) close();
     chartProduct = String(id || allOptions[0]?.value || '');
+    if (typeof syncCardUrl === 'function' && chartProduct) syncCardUrl(chartProduct);
     populateSelect(allOptions); document.getElementById('chartSearchInput').value='';
     document.getElementById('cardSelect').value=chartProduct;
     activeApId=chartProduct; chartPanelOpen=true;
@@ -267,5 +268,5 @@ const PurchaseUI = (() => {
       <p class="purchase-small">売却手取 ${money(a.net)} ／ 仕入時費用 ${money(settings.buyFees)} ／ 最低利益 ${money(settings.targetProfit)}・${settings.targetRoi}％ ／ 取得 ${r.cnt7}件・信頼度 ${a.confidence}</p>
       <div style="overflow-x:auto"><table class="purchase-scenarios"><thead><tr><th>販売シナリオ</th><th>販売価格</th><th>利益額</th><th>利益率</th></tr></thead><tbody>${scenarios}</tbody></table></div><p class="purchase-note">売値の前提は販売価格の仮定です。未入力時は利益を表示しません。データ不足時の仕入上限は参考値です。入力した商品代金はページを再読み込みするまでのみ保持します。</p>${invalid ? '' : MarketUI.position(r, cost)}`;
   }
-  return {init, enrich, refresh, summary, assessment, isCandidate, inView, setView, rows, syncSort, open, sync: () => { if (selected) open(selected, false); }};
+  return {init, enrich, refresh, summary, assessment, isCandidate, inView, setView, rows, syncSort, open, showChart, sync: () => { if (selected) open(selected, false); }};
 })();
