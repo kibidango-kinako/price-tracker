@@ -345,7 +345,7 @@
 <script src="assets/find.js?v=20261226"></script>
 <script src="assets/find-ui.js?v=20261226"></script>
 <script src="assets/market-ui.js?v=20261226"></script>
-<script src="assets/purchase-ui.js?v=20261226"></script>
+<script src="assets/purchase-ui.js?v=20270102"></script>
 <script>
 // ===== GLOBALS =====
 // DBは同一オリジン(GitHub Pages)から取得する。
@@ -844,8 +844,9 @@ function buildDashboard() {
     chartPanelOpen = true;
     document.getElementById('chartPanelBody').classList.remove('chart-collapsed');
     document.getElementById('chartToggleBtn').textContent = '▲ 閉じる';
-    renderChart();
-    document.getElementById('chartPanel').scrollIntoView({ block:'start' });
+    // チャートはダイアログ内にあるため、PurchaseUI 経由で開く
+    if (typeof PurchaseUI !== 'undefined' && PurchaseUI.showChart) PurchaseUI.showChart(String(deepCard));
+    else { renderChart(); document.getElementById('chartPanel').scrollIntoView({ block:'start' }); }
     return;
   }
   renderChart();
