@@ -837,7 +837,24 @@ function buildDashboard() {
   chartPanelOpen = false;
   document.getElementById('chartPanelBody').classList.add('chart-collapsed');
   document.getElementById('chartToggleBtn').textContent = '▼ チャートを開く';
+  // ?card=<apparel_id> ディープリンク: 対応カードのチャートを開いた状態で表示する
+  const params = new URLSearchParams(location.search);
+  const deepCard = params.get('card') || params.get('apparel_id');
+  if (deepCard && allOptions.some(o => o.value === String(deepCard))) {
+    document.getElementById('cardSelect').value = String(deepCard);
+    chartPanelOpen = true;
+    document.getElementById('chartPanelBody').classList.remove('chart-collapsed');
+    document.getElementById('chartToggleBtn').textContent = '▲ 閉じる';
+    renderChart();
+    document.getElementById('chartPanel').scrollIntoView({ block:'start' });
+    return;
+  }
   renderChart();
+}
+function syncCardUrl(apId) {
+  const u = new URL(location.href);
+  u.searchParams.set('card', apId);
+  history.replaceState(null, '', u);
 }
 
 // ===== TABLE DATA =====
@@ -1090,7 +1107,7 @@ function filterChartSelect(txt) {
   populateSelect(filtered);
   if (filtered.length) { document.getElementById('cardSelect').value = filtered[0].value; renderChart(); }
 }
-function onSelectChange() { renderChart(); }
+function onSelectChange() { syncCardUrl(document.getElementById('cardSelect').value); renderChart(); }
 
 function selectCard(apId, rowEl) {
   activeApId = String(apId);
@@ -1105,6 +1122,7 @@ function selectCard(apId, rowEl) {
     document.getElementById('chartPanelBody').classList.remove('chart-collapsed');
     document.getElementById('chartToggleBtn').textContent = '▲ 閉じる';
   }
+  syncCardUrl(activeApId);
   renderChart();
   document.getElementById('chartPanel').scrollIntoView({ behavior:'smooth', block:'start' });
 }
